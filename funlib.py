@@ -682,9 +682,11 @@ def parse_nfo(path):
 
 
 def vib_from_strokes(actions, full_speed=350.0):
-    """Two vibration tracks (0..100) from a stroke script, like hand-made .vib/.vib2 scripts:
-    vib throbs once per stroke and is stronger the faster the stroke; vib2 (second motor)
-    throbs half way between them (the motors take turns) with the overall pace. Pauses are off."""
+    """Two vibration tracks (0..100) that follow the stroke itself: motor 1 is strongest at the
+    bottom of each stroke and motor 2 at the top, so they take turns in step with the Handy; how
+    strong overall follows the pace around that moment, ranked within this video (calm parts are
+    calm, the fastest parts reach the top). Standing still is off."""
+    import bisect
     if len(actions) < 2:
         return [], []
 
@@ -705,46 +707,39 @@ def vib_from_strokes(actions, full_speed=350.0):
     turns.append(extreme)
     if turns[-1] != actions[-1]:
         turns.append(actions[-1])
-    pace = derive_vib(actions, window_ms=500, full_speed=full_speed)
+    times = [t for t, _ in turns]
 
-    def pace_at(ms):  # overall pace (0..1) over ~2.5 s, for the second motor
-        if not pace:
+    def pace(i):  # movement per second over the ~2 s around turn i
+        lo = bisect.bisect_left(times, times[i] - 1000)
+        hi = min(bisect.bisect_right(times, times[i] + 1000), len(turns)) - 1
+        moved = sum(abs(turns[k + 1][1] - turns[k][1]) for k in range(lo, hi))
+        return moved / max(0.5, (times[hi] - times[lo]) / 1000) if hi > lo else 0.0
+
+    paces = [pace(i) for i in range(len(turns))]
+    moving = sorted(x for x in paces if x > 0)
+
+    def strength(x):  # 0 when still, else 0.15..1 by rank within this video
+        if x <= 0 or not moving:
             return 0.0
-        k = min(len(pace) - 1, max(0, int((ms - pace[0][0]) // 500)))
-        near = [p for _, p in pace[max(0, k - 2):k + 3]]
-        return sum(near) / len(near) / 100
+        r = bisect.bisect_left(moving, x) / max(1, len(moving) - 1)
+        return 0.15 + 0.85 * min(1.0, r) ** 1.2
 
     vib, vib2 = [(0, 0)], [(0, 0)]
-    i = 0
-    while i < len(turns) - 1:
-        # very quick strokes are pooled into one throb of at least 250 ms
-        j, moved = i + 1, abs(turns[i + 1][1] - turns[i][1])
-        while j < len(turns) - 1 and turns[j][0] - turns[i][0] < 250:
-            moved += abs(turns[j + 1][1] - turns[j][1])
-            j += 1
-        t0, t1 = turns[i][0], turns[j][0]
-        dt = t1 - t0
-        i = j
-        if dt <= 0:
-            continue
-        if moved == 0 or dt > 2500:  # standing still: off
+    last = -10 ** 9
+    for i, (t, pos) in enumerate(turns):
+        nxt = times[i + 1] if i + 1 < len(turns) else None
+        if t - last >= 120:  # Lovense & co. can't follow faster than this; the level carries on
+            e = strength(paces[i])
+            deep = 1 - pos / 100
+            vib.append((t, level(e * (0.2 + 0.8 * deep))))         # strongest at the bottom
+            vib2.append((t, level(e * (0.2 + 0.8 * (1 - deep)))))  # strongest at the top
+            last = t
+        if nxt is not None and nxt - t > 2500:  # standing still for a while: off in between
             for track in (vib, vib2):
-                if track[-1][1] != 0:
-                    track.append((t0, 0))
-            continue
-        speed = min(1.0, moved / (dt / 1000.0) / full_speed)
-        throb = int(min(200, dt * 0.45))
-        vib.append((t0, level(0.25 + 0.75 * speed)))                       # throb at the start
-        vib.append((t0 + throb, level((0.25 + 0.75 * speed) * 0.55)))
-        # second motor throbs half way, between the first motor's throbs (they take turns),
-        # with the strength of the overall pace
-        mid = t0 + dt // 2
-        strength = 0.25 + 0.75 * pace_at(mid)
-        vib2.append((mid, level(strength)))
-        vib2.append((mid + int(min(200, dt * 0.4)), level(strength * 0.5)))
-    end = actions[-1][0]
-    vib.append((end, 0))
-    vib2.append((end, 0))
+                track.append((t + 300, 0))
+                track.append((nxt - 300, 0))
+    vib.append((actions[-1][0], 0))
+    vib2.append((actions[-1][0], 0))
 
     def clean(track):
         out = []
@@ -753,7 +748,7 @@ def vib_from_strokes(actions, full_speed=350.0):
                 continue
             out.append({"at": int(at), "pos": int(pos)})
         return out
-    return spread_vib(clean(vib)), spread_vib(clean(vib2))
+    return clean(vib), clean(vib2)
 
 
 def spread_vib(track):
@@ -1063,10 +1058,14 @@ class Library:
         }
 
     def vib_actions(self, video_id):
-        """(primary, secondary) original vibration scripts of a video; empty lists if none."""
+        """(primary, secondary) original vibration scripts of a video; empty lists if none.
+        Auto vib files the app made count as none: sessions then work the vibration out from the
+        stroke script that is actually used (it may have been switched since)."""
         with self.lock:
             row = self.conn.execute(
                 "SELECT vib_path, vib2_path FROM videos WHERE id=?", (video_id,)).fetchone()
+        if row and row["vib_path"] and _is_generated(row["vib_path"]):
+            return [], []
         result = []
         for path in (row["vib_path"], row["vib2_path"]) if row else (None, None):
             try:
@@ -1160,7 +1159,7 @@ class Library:
             self.conn.commit()
 
     def _vib_from_script(self, video):
-        """vib + vib2 for a non-PMV video from its own stroke script (fast, no librosa)."""
+        """vib + vib2 from the video's stroke script in use (fast, no librosa); also for PMVs."""
         actions = self.script_actions(video["id"])
         if len(actions) < 4:
             raise RuntimeError("Videoen har ingen script at lave vib ud fra")
@@ -1189,9 +1188,9 @@ class Library:
         target = generated_script_path(video["path"])
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(json.dumps(scripts["stroke"]), encoding="utf-8")
-        for variant in ("vib", "vib2"):  # used only when the video has no .vib of its own
-            generated_vib_path(video["path"], variant).write_text(json.dumps(scripts[variant]), encoding="utf-8")
         self._scan_one(Path(video["path"]))  # picks the new script up and analyses it
+        # vib files follow the stroke script in use (for other players; sessions work it out live)
+        self._vib_from_script(self.video(video["id"]))
 
     def use_auto_script(self, video_id, use_auto):
         """Pick the auto script or the original for a PMV that has both."""
@@ -2207,8 +2206,11 @@ def assemble_vib(clips, strokes, vib_loader):
             secondary[vid] = v2 or v1
             original.add(vid)
             any_secondary = any_secondary or bool(v2)
-        else:
-            primary[vid] = secondary[vid] = derive_vib(strokes.get(vid, []))
+        else:  # follows the stroke: motor 1 at the bottom, motor 2 at the top of each stroke
+            d1, d2 = vib_from_strokes(strokes.get(vid, []))
+            primary[vid] = [(a["at"], a["pos"]) for a in d1]
+            secondary[vid] = [(a["at"], a["pos"]) for a in d2]
+            any_secondary = any_secondary or bool(d2)
     for clip in clips:
         clip["vib"] = "original" if clip["videoId"] in original else "afledt"
     vib = assemble_script(clips, primary, bridge_ms=0)
