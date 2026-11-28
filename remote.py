@@ -280,6 +280,29 @@ def _handler(remote):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if path == "/tv/voice":  # the coach's recorded lines per moment (see funlib.VOICE_LINES)
+                from funlib import VOICE_LINES, normalize_line
+                found = json.loads(lib.get_setting("voice_lines", "{}") or "{}")
+                events = {}
+                for event, lines in VOICE_LINES.items():
+                    keys = [found[normalize_line(line)]["key"] for line in lines if normalize_line(line) in found]
+                    events[event] = [f"/tv/voice/{key}.mp3" for key in keys]
+                return self._json({"events": events})
+            m = re.fullmatch(r"/tv/voice/([0-9a-f]{16})\.mp3", path)
+            if m:
+                from funlib import voice_dir
+                mp3 = voice_dir() / f"{m.group(1)}.mp3"
+                if not mp3.is_file():
+                    return self._json({"error": "Not found"}, 404)
+                body = mp3.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("Cache-Control", "max-age=86400")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             return self._json({"error": "Not found"}, 404)
 
         def _tv_post(self, path, data):

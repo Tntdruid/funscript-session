@@ -11,7 +11,8 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from remote import Remote, stream_file
 from funlib import (VERSION, Library, remux_dir, generated_dir, build_session, session_funscript, rebuild_session,
-                    find_replacement, steer_session, scan_voice_folder, voice_dir)
+                    find_replacement, steer_session, scan_voice_folder, voice_dir,
+                    VOICE_LINES, all_voice_lines)
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -146,7 +147,8 @@ class Handler(SimpleHTTPRequestHandler):
             found = json.loads(LIBRARY.get_setting("voice_lines", "{}") or "{}")
             lines = {norm: f"/api/voice/file/{info['key']}.mp3" for norm, info in found.items()
                      if (voice_dir() / f"{info['key']}.mp3").is_file()}
-            return self.send_json({"folder": LIBRARY.get_setting("voice_folder", ""), "lines": lines})
+            return self.send_json({"folder": LIBRARY.get_setting("voice_folder", ""), "lines": lines,
+                                   "events": VOICE_LINES})
         m = re.fullmatch(r"/api/voice/file/([0-9a-f]{16})\.mp3", path)
         if m:
             mp3 = voice_dir() / f"{m.group(1)}.mp3"
@@ -345,7 +347,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/voice/scan":  # read HA's tts folder, keep the files matching our lines
             folder = str(data.get("folder", "")).strip()
             try:
-                found = scan_voice_folder(folder, [str(x) for x in data.get("lines", [])][:300])
+                found = scan_voice_folder(folder, all_voice_lines())
             except (ValueError, OSError) as exc:
                 return self.send_json({"error": str(exc)}, 400)
             LIBRARY.set_setting("voice_folder", folder)

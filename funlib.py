@@ -527,26 +527,60 @@ def _mp3_title(path):
         return None
 
 
+# Spoken coach lines per moment, made by the user with Home Assistant TTS (see stemme-tekster.txt).
+# The PC app and TvFin both get this list from the server. count1..count10 is the countdown in the
+# last ten seconds of a session; countdown is said just before it and cum at the end.
+VOICE_LINES = {
+    "start": ["Så går vi i gang.", "Læn dig tilbage, nu begynder det."],
+    "warmupEnd": ["Opvarmningen er slut. Nu starter det.", "Nu er du varm. Så kører vi."],
+    "faster": ["Lidt hurtigere nu.", "Tempoet stiger.", "Op i gear."],
+    "slower": ["Langsommere. Slap af.", "Ned i tempo.", "Rolig nu."],
+    "pause": ["Hold en pause.", "Stop. Træk vejret.", "Hold igen. Ikke endnu."],
+    "burst": ["Overraskelse! Hurtigt nu!", "Fuld fart!"],
+    "edge": ["Op mod kanten.", "Tæt på. Hold den."],
+    "finale": ["Finale! Giv slip.", "Sidste stræk. Nu!"],
+    "lastMinute": ["Sidste minut.", "Et minut tilbage."],
+    "more": ["Hurtigere.", "Mere."],
+    "less": ["Roligere.", "Langsommere."],
+    "finish": ["Så slutter vi af.", "Finalen starter nu."],
+    "end": ["Godt klaret.", "Det var det. Godt gået."],
+    "countdown": ["10 Sec til du må komme!"],
+    "cum": ["Så må du komme, giv mig det hele nu."],
+    **{f"count{n}": [str(n)] for n in range(1, 11)},
+}
+
+
+def all_voice_lines():
+    return list(dict.fromkeys(line for lines in VOICE_LINES.values() for line in lines))
+
+
 def scan_voice_folder(folder, lines):
     """Find mp3s in `folder` whose title matches one of `lines`; copy them to the cache.
     Returns {normalized line: {"key", "voice"}}."""
     import hashlib
-    folder = Path(folder)
-    if not folder.is_dir():
-        raise ValueError(f"Mappen findes ikke: {folder}")
+    cache = voice_dir()
+    # HA files put straight into the cache folder (data\voice) count too; HA's own folder wins
+    folders = [cache]
+    if str(folder or "").strip():
+        folder = Path(folder)
+        if not folder.is_dir():
+            raise ValueError(f"Mappen findes ikke: {folder}")
+        folders.append(folder)
     wanted = {normalize_line(line) for line in lines if line}
     found = {}
-    for mp3 in sorted(folder.glob("*.mp3"), key=lambda p: p.stat().st_mtime):  # newest wins
-        info = _mp3_title(mp3)
-        if not info or not info[0]:
-            continue
-        norm = normalize_line(info[0])
-        if norm not in wanted:
-            continue
-        key = hashlib.sha1(norm.encode("utf-8")).hexdigest()[:16]
-        target = voice_dir() / f"{key}.mp3"
-        shutil.copyfile(mp3, target)
-        found[norm] = {"key": key, "voice": info[1] or ""}
+    for source in folders:
+        for mp3 in sorted(source.glob("*.mp3"), key=lambda p: p.stat().st_mtime):  # newest wins
+            info = _mp3_title(mp3)
+            if not info or not info[0]:
+                continue
+            norm = normalize_line(info[0])
+            if norm not in wanted:
+                continue
+            key = hashlib.sha1(norm.encode("utf-8")).hexdigest()[:16]
+            target = cache / f"{key}.mp3"
+            if mp3.resolve() != target.resolve():
+                shutil.copyfile(mp3, target)
+            found[norm] = {"key": key, "voice": info[1] or ""}
     return found
 
 

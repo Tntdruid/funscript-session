@@ -1522,23 +1522,10 @@ function whoosh(ctx, out, { from, to, dur = 0.6, peak = 0.35 }) {
 }
 
 
-// Spoken lines, made by the user with Home Assistant TTS (see stemme-tekster.txt). A line whose
-// recording is missing falls back to the sound cue.
-const VOICE_LINES = {
-  start: ['Så går vi i gang.', 'Læn dig tilbage, nu begynder det.'],
-  warmupEnd: ['Opvarmningen er slut. Nu starter det.', 'Nu er du varm. Så kører vi.'],
-  faster: ['Lidt hurtigere nu.', 'Tempoet stiger.', 'Op i gear.'],
-  slower: ['Langsommere. Slap af.', 'Ned i tempo.', 'Rolig nu.'],
-  pause: ['Hold en pause.', 'Stop. Træk vejret.', 'Hold igen. Ikke endnu.'],
-  burst: ['Overraskelse! Hurtigt nu!', 'Fuld fart!'],
-  edge: ['Op mod kanten.', 'Tæt på. Hold den.'],
-  finale: ['Finale! Giv slip.', 'Sidste stræk. Nu!'],
-  lastMinute: ['Sidste minut.', 'Et minut tilbage.'],
-  more: ['Hurtigere.', 'Mere.'],
-  less: ['Roligere.', 'Langsommere.'],
-  finish: ['Så slutter vi af.', 'Finalen starter nu.'],
-  end: ['Godt klaret.', 'Det var det. Godt gået.'],
-};
+// Spoken lines, made by the user with Home Assistant TTS (see stemme-tekster.txt). The list per moment
+// comes from the server (funlib.VOICE_LINES, shared with the TV). A line whose recording is missing
+// falls back to the sound cue.
+let VOICE_LINES = {};
 let voiceFiles = {};          // normalized line -> url
 let coachSpeaking = false;
 const voicePlayer = new Audio();
@@ -1581,6 +1568,7 @@ async function loadVoices() {
   try {
     const res = await api('/api/voice');
     voiceFiles = res.lines || {};
+    VOICE_LINES = res.events || {};
     if (res.folder) ui.voiceFolder.value = res.folder;
   } catch { voiceFiles = {}; }
   showVoiceStatus();
@@ -1591,7 +1579,7 @@ async function scanVoices() {
   ui.voiceStatus.textContent = t('Henter…');
   try {
     const res = await api('/api/voice/scan', {
-      method: 'POST', body: { folder: ui.voiceFolder.value, lines: allVoiceLines() },
+      method: 'POST', body: { folder: ui.voiceFolder.value },
     });
     voiceFiles = res.lines || {};
     showVoiceStatus();
@@ -1617,12 +1605,18 @@ const CUES = {
   end: (c, o) => [784, 659, 523].forEach((f, i) => tone(c, o, { f0: f, dur: 0.9, at: i * 0.22 })),
 };
 CUES.finish = CUES.finale;
+// countdown in the last ten seconds: a ping before it, a tick per second, the finale sound at the end
+CUES.countdown = CUES.lastMinute;
+CUES.cum = CUES.finale;
+for (let n = 1; n <= 10; n += 1) {
+  CUES[`count${n}`] = (c, o) => tone(c, o, { f0: n === 1 ? 1175 : 880, dur: 0.09, peak: 0.3 });
+}
 
 function cue(event, force = false) {
   if (!coachOn || !CUES[event]) return;
   const now = performance.now();
   // never too busy: 4 s between cues, 1.5 s for important ones; answers to ▲▼⏹ come at once
-  const userAction = ['more', 'less', 'finish'].includes(event);
+  const userAction = ['more', 'less', 'finish', 'countdown', 'cum'].includes(event) || event.startsWith('count');
   if (!userAction && now - lastCoachAt < (force ? 1500 : 4000)) return;
   lastCoachAt = now;
   if (speakLine(event)) return;
@@ -1646,6 +1640,16 @@ function coachTick() {
   if (!coachMarks.start) { coachMarks.start = true; cue('start', true); return; }
   if (warmEnd && !coachMarks.warmup && state.sessionTime >= warmEnd) {
     coachMarks.warmup = true; cue('warmupEnd', true); return;
+  }
+  // countdown in the last ten seconds (not with ∞ endless, which just goes on)
+  if (!state.endless && session.totalMs > 60000 && left > 0) {
+    if (!coachMarks.countdown && left <= 13500 && left > 10000) {
+      coachMarks.countdown = true; cue('countdown', true); return;
+    }
+    const n = Math.ceil(left / 1000);
+    if (left <= 10000 && n >= 1 && coachMarks.count !== n) {
+      coachMarks.countdown = true; coachMarks.count = n; cue(`count${n}`, true); return;
+    }
   }
   if (!coachMarks.lastMinute && session.totalMs > 180000 && left < 60000 && left > 50000) {
     coachMarks.lastMinute = true; cue('lastMinute', true); return;
@@ -1802,7 +1806,7 @@ function tick() {
         } else {
           state.sessionTime = state.session.totalMs;
           if (endlessContinue()) return;
-          if (!coachMarks.end) { coachMarks.end = true; cue('end', true); }
+          if (!coachMarks.end) { coachMarks.end = true; cue(coachMarks.countdown ? 'cum' : 'end', true); }
           setPlaying(false);
           endEdgeGame();
         }

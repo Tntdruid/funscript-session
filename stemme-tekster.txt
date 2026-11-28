@@ -4,7 +4,8 @@ Stemme-coach: tekster til Home Assistant TTS (Christel)
 Lav hver linje som en TTS-fil i Home Assistant (dansk, ChristelNeural).
 Filerne lander i \\10.10.1.33\config\tts, og appen finder dem selv ud fra
 teksten (store/små bogstaver og tegnsætning er ligegyldige).
-Tryk derefter "Hent stemmer" under Enheder -> Justering i appen.
+Tryk derefter "Hent stemmer" under Enheder -> Justering i appen. Filer, der lægges
+direkte i dataoice (portabel udgave), bliver også fundet.
 
 Start
 Så går vi i gang.
@@ -60,3 +61,17 @@ Finalen starter nu.
 Slut
 Godt klaret.
 Det var det. Godt gået.
+
+Nedtælling (de sidste 10 sekunder af en session)
+10 Sec til du må komme!
+10
+9
+8
+7
+6
+5
+4
+3
+2
+1
+Så må du komme, giv mig det hele nu.
