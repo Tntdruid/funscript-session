@@ -32,13 +32,16 @@ og `POST /tv/resume {sessionId, ms}` (tom krop = færdig/ryd); `GET /tv/resume`.
 `resume`-indstilling som PC'en bruger, så man kan fortsætte på tv eller PC. I TvFin: `Fun.played/tick/saveResume/resume`,
 `FunPlayer.start(cfg, id, exit, startMs)` og en "▶ Fortsæt «navn» fra …"-knap øverst på Funscript-skærmen.
 
-**Tilføjet 2026-11-28 (klar til TvFin, ikke brugt dér endnu):** stemme-coachen. `GET /tv/voice?k=…` →
+**Tilføjet 2026-11-28, brugt i TvFin 1.12.0:** stemme-coachen. `GET /tv/voice?k=…` →
 `{events: {event: ["/tv/voice/<key>.mp3", …]}}` (kun de linjer, der er optaget; vælg tilfældigt én pr. gang) og
 `GET /tv/voice/<key>.mp3` (mp3, CORS). Listen over linjer pr. øjeblik ligger ét sted: `funlib.VOICE_LINES` (PC-appen
 henter den også via `/api/voice` → `events`). Hvornår der siges hvad, står i `web/app.js` `coachTick()`: `start`,
 `warmupEnd`, `faster`/`slower`/`pause`/`burst`/`edge`/`finale` ved klipskift (ud fra `clip.targetSpeed`/`clip.surprise`),
 `lastMinute`, `countdown` ved ca. 13 sek før slut, `count10`…`count1` hvert sekund de sidste 10 sek, `cum` ved slut
 (ellers `end`); ikke nedtælling ved ∞ uendelig. Uvist om Tizen kan spille `Audio` samtidig med AVPlay – skal prøves.
+TvFin har en kopi af `coachTick()` i `FunPlayer` (`app/js/funscript.js`); ret begge steder, hvis reglerne ændres.
+`/tv/sessions/<id>` sender også `params` (bl.a. `targetSpeed`, som coachen bruger). Mangler en session vib-spor (bygget
+med vib-tilstand "auto" uden vibrator på PC'en), regner `/tv/sessions/<id>` dem ud med `vib_from_strokes()`.
 
 **Ikke lavet endnu / idéer:** Intiface/vibratorer fra tv'et (kræver ws til Intiface på PC'en), tempo (playback_rate),
 edge-spil og stemme-coach på tv'et.

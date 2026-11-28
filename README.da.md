@@ -257,6 +257,7 @@ til Tizen). Tv'et afspiller klippene efter hinanden og styrer Handy'en direkte (
    ▼ forrige klip, CH +/– (eller blå/gul) tempo, grøn 100 %, OK pause, Tilbage stop.
    Vibratorer og strokere: slå **⚙ Indstillinger → 📳 Intiface** til på tv'et, og slå "Listen on all network
    interfaces" til i Intiface Central på denne PC. De følger sessionens vib-spor (motor 1/2) og stroke-script.
+   Stemme-coachen taler også på tv'et (de optagede linjer fra 🗣 stemme); slå den fra under ⚙ Indstillinger på tv'et.
 5. Tv'et melder tilbage til appen: sessionen tæller som afspillet, spilletiden kommer med i 📊 Statistik, og
    positionen gemmes. Stopper du midt i en session, står **▶ Fortsæt «navn» fra …** øverst på tv'ets Funscript-skærm –
    og "Fortsæt" på PC'en tilbyder samme sted (og omvendt).

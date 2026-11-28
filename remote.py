@@ -258,8 +258,16 @@ def _handler(remote):
                 if not s:
                     return self._json({"error": "Ukendt session"}, 404)
                 # vib/vib2: vibrator tracks (motor 1 / motor 2) for Intiface devices driven from the TV
-                return self._json({k: s.get(k) or [] if k in ("vib", "vib2") else s[k]
-                                   for k in ("id", "name", "totalMs", "clips", "actions", "vib", "vib2")})
+                out = {k: s.get(k) or [] if k in ("vib", "vib2") else s[k]
+                       for k in ("id", "name", "totalMs", "params", "clips", "actions", "vib", "vib2")}
+                if not out["vib"] and not out["vib2"] and len(out["actions"]) > 1:
+                    # built without vibration (e.g. vib mode "auto" with no vibrator on the PC):
+                    # work it out from the strokes, like the app does for auto vib
+                    from funlib import vib_from_strokes
+                    tracks = vib_from_strokes([(a["at"], a["pos"]) for a in out["actions"]])
+                    out["vib"], out["vib2"] = ([{"at": int(p[0]), "pos": int(p[1])} if not isinstance(p, dict) else p
+                                                for p in track] for track in tracks)
+                return self._json(out)
             m = re.fullmatch(r"/tv/media/(\d+)", path)
             if m:
                 media = lib.media_path(int(m.group(1)))

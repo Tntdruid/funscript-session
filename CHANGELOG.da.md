@@ -4,6 +4,18 @@
 
 Alle ændringer i Funscript Session. Genstart serveren (`Start Funscript.bat`) efter en opdatering.
 
+## 1.2.0 – 2026-11-28
+
+### Tilføjet
+- **Stemme-nedtælling til sidst i en session:** coachen siger "10 Sec til du må komme!", tæller 10 til 1 og slutter med cum-linjen (lyde, når en linje ikke er optaget; ikke ved ∞ uendelig). Linjerne pr. øjeblik ligger nu ét sted (`funlib.VOICE_LINES`). *Hent stemmer* finder også HA-filer, der er lagt direkte i stemme-cachemappen.
+- **Stemme-coach på tv'et (TvFin 1.12.0):** de optagede linjer sendes til tv'et (`/tv/voice`), og en session, der sendes til tv'et, har sine indstillinger med (mål-tempo), så tv'et taler på de samme tidspunkter som appen.
+
+### Ændret
+- **Auto-vib følger slaget:** motor 1 er stærkest i bunden af hvert slag og motor 2 i toppen, så de følger Handy'en, og den samlede styrke følger tempoet (rangeret inden for videoen). Sessioner regner auto-vib ud live fra det stroke-script, der bruges (også for PMV'er), i stedet for en gemt fil. Håndlavede `.vib`-filer bruges, som de er.
+
+### Rettet
+- **Vibratorer på tv'et stod stille** ved sessioner bygget uden vibration (vib-tilstand *auto* uden tilsluttet vibrator på PC'en). Tv'et får nu vib-spor beregnet ud fra slagene for de sessioner.
+
 ## 1.1.0 – 2026-11-20
 
 ### Tilføjet
